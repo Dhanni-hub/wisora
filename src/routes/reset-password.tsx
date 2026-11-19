@@ -1,0 +1,8 @@
+import {createFileRoute} from '@tanstack/react-router';
+import {useEffect,useState} from 'react';
+import {supabase} from '@/integrations/supabase/client';
+import {StoreShell} from '@/components/store-shell';
+import {Button} from '@/components/ui/button';
+import {storeQuery,pageHead} from '@/lib/store-query';
+export const Route=createFileRoute('/reset-password')({loader:({context})=>context.queryClient.ensureQueryData(storeQuery),head:()=>pageHead('Reset your password','Securely reset your Wisora account password.'),component:Reset});
+function Reset(){const [valid,setValid]=useState(false);const [password,setPassword]=useState('');const [message,setMessage]=useState('');useEffect(()=>{if(window.location.hash.includes('type=recovery'))setValid(true);const {data}=supabase.auth.onAuthStateChange(event=>{if(event==='PASSWORD_RECOVERY')setValid(true)});return ()=>data.subscription.unsubscribe()},[]);return <StoreShell><div className="auth-panel"><h1>Choose a new password.</h1>{valid?<form className="form-stack mt-6" onSubmit={async e=>{e.preventDefault();const {error}=await supabase.auth.updateUser({password});setMessage(error?.message??'Your password has been updated.')}}><input className="field" aria-label="New password" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/><Button>Update password</Button></form>:<p className="status-note mt-6">Open the recovery link in your email to reset your password.</p>}{message&&<p role="status" className="mt-5">{message}</p>}</div></StoreShell>}

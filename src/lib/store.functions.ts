@@ -39,14 +39,14 @@ export const saveContent = createServerFn({method:'POST'}).middleware([requireSu
 });
 
 export const saveProduct = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((data)=>z.object({id:z.string().uuid().optional(),slug:z.string().min(1).regex(/^[a-z0-9-]+$/),title:z.string().min(1),subtitle:z.string(),description:z.string(),department:z.string(),category:z.string(),price:z.number().int().nonnegative(),original_price:z.number().int().nonnegative().nullable(),cover_url:z.string(),format:z.string(),includes:z.array(z.string()),featured:z.boolean(),bestseller:z.boolean(),published:z.boolean(),is_sample:z.boolean(),seo_title:z.string(),seo_description:z.string()}).parse(data)).handler(async ({data,context})=>{
-  const result=await context.supabase.from('products').upsert(data).select().single();
+  const result=await context.supabase.from('products').upsert({...data,id:data.id??crypto.randomUUID()}).select().single();
   if(result.error) throw new Error(result.error.message);
   return result.data;
 });
 
 export const getDownload = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((data)=>z.object({orderId:z.string().uuid(),productId:z.string().uuid()}).parse(data)).handler(async ({data,context})=>{
   const {data:order,error}=await context.supabase.from('orders').select('*').eq('id',data.orderId).eq('user_id',context.userId).eq('status','paid').single();
-  if(error || !order || !Array.isArray(order.items) || !order.items.some(item=>item && typeof item==='object' && 'id' in item && item.id===data.productId)) throw new Error('A verified purchase is required.');
+  if(error || !order || !Array.isArray(order.items) || !order.items.some(item=>item && typeof item==='object' && 'id' in item && item['id']===data.productId)) throw new Error('A verified purchase is required.');
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
   const {data:files}=await supabaseAdmin.from('product_files').select('*').eq('product_id',data.productId);
   if(!files?.length) throw new Error('Your file is not available yet. Please contact support.');
@@ -54,7 +54,7 @@ export const getDownload = createServerFn({method:'POST'}).middleware([requireSu
     const {data:link,error:linkError}=await supabaseAdmin.storage.from('wisora-files').createSignedUrl(file.path,120);
     if(linkError || !link) throw new Error('Unable to prepare your download.');
     await supabaseAdmin.from('downloads').insert({user_id:context.userId,order_id:order.id,file_id:file.id});
-    const publicUrl=import.meta.env.VITE_SUPABASE_URL;
+    const publicUrl=import.meta.env['VITE_SUPABASE_URL'];
     return {name:file.name,url:publicUrl+new URL(link.signedUrl).pathname+new URL(link.signedUrl).search};
   }));
 });

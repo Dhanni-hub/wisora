@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep editable storefront content in Cloud content/product tables and read via a public server function; this makes ordinary edits independent of deployment.
+- Keep private library and admin pages under the client-gated authenticated layout and authorize every server operation through RLS; browser visibility is not security.
+- Store order items as immutable purchase snapshots and release private file links only for paid owner-matched orders; catalog edits must not change purchase history.
+- Keep checkout closed until Paystack is connected and verification is implemented; browser status never grants purchases.
