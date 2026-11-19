@@ -15,6 +15,13 @@
       "when": 1795118526995,
       "tag": "0001_wisora_private_file_access",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795119201420,
+      "tag": "0002_wisora_function_permissions",
+      "breakpoints": true
     }
   ]
 }

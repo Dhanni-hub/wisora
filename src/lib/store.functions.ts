@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
+import {canDownload} from './download-access';
 
 export const getStore = createServerFn({ method: 'GET' }).handler(async () => {
   const key = process.env['SUPABASE_PUBLISHABLE_KEY'];
@@ -20,7 +21,7 @@ export const getStore = createServerFn({ method: 'GET' }).handler(async () => {
 });
 
 export const getAccount = createServerFn({ method:'GET' }).middleware([requireSupabaseAuth]).handler(async ({context}) => {
-  const [profile,orders,role] = await Promise.all([context.supabase.from('profiles').select('*').eq('id',context.userId).maybeSingle(),context.supabase.from('orders').select('*').order('created_at',{ascending:false}),context.supabase.rpc('has_role',{_user_id:context.userId,_role:'admin'})]);
+  const [profile,orders,role] = await Promise.all([context.supabase.from('profiles').select('*').eq('id',context.userId).maybeSingle(),context.supabase.from('orders').select('*').eq('user_id',context.userId).order('created_at',{ascending:false}),context.supabase.rpc('has_role',{_user_id:context.userId,_role:'admin'})]);
   if (orders.error) throw new Error(orders.error.message);
   return { profile:profile.data, orders:orders.data ?? [], isAdmin:role.data===true };
 });
@@ -46,7 +47,7 @@ export const saveProduct = createServerFn({method:'POST'}).middleware([requireSu
 
 export const getDownload = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((data)=>z.object({orderId:z.string().uuid(),productId:z.string().uuid()}).parse(data)).handler(async ({data,context})=>{
   const {data:order,error}=await context.supabase.from('orders').select('*').eq('id',data.orderId).eq('user_id',context.userId).eq('status','paid').single();
-  if(error || !order || !Array.isArray(order.items) || !order.items.some(item=>item && typeof item==='object' && 'id' in item && item['id']===data.productId)) throw new Error('A verified purchase is required.');
+  if(error || !order || !canDownload(order,context.userId,data.productId)) throw new Error('A verified purchase is required.');
   const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
   const {data:files}=await supabaseAdmin.from('product_files').select('*').eq('product_id',data.productId);
   if(!files?.length) throw new Error('Your file is not available yet. Please contact support.');
