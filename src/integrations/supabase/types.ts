@@ -106,8 +106,11 @@ export type Database = {
           created_at: string
           currency: string
           email: string
+          failure_reason: string | null
           id: string
           items: Json
+          paid_at: string | null
+          payment_status: string
           provider_transaction: string | null
           reference: string
           status: string
@@ -118,8 +121,11 @@ export type Database = {
           created_at?: string
           currency?: string
           email: string
+          failure_reason?: string | null
           id?: string
           items?: Json
+          paid_at?: string | null
+          payment_status?: string
           provider_transaction?: string | null
           reference: string
           status?: string
@@ -130,13 +136,67 @@ export type Database = {
           created_at?: string
           currency?: string
           email?: string
+          failure_reason?: string | null
           id?: string
           items?: Json
+          paid_at?: string | null
+          payment_status?: string
           provider_transaction?: string | null
           reference?: string
           status?: string
           total?: number
           user_id?: string
+        }
+        Relationships: []
+      }
+      payment_records: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          customer_email: string | null
+          id: string
+          order_id: string
+          provider: string
+          provider_event_id: string | null
+          provider_transaction: string | null
+          raw_data: Json
+          reference: string
+          status: string
+          updated_at: string
+          verified_at: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency?: string
+          customer_email?: string | null
+          id?: string
+          order_id: string
+          provider?: string
+          provider_event_id?: string | null
+          provider_transaction?: string | null
+          raw_data?: Json
+          reference: string
+          status?: string
+          updated_at?: string
+          verified_at?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          customer_email?: string | null
+          id?: string
+          order_id?: string
+          provider?: string
+          provider_event_id?: string | null
+          provider_transaction?: string | null
+          raw_data?: Json
+          reference?: string
+          status?: string
+          updated_at?: string
+          verified_at?: string | null
         }
         Relationships: []
       }

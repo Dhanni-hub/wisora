@@ -1,6 +1,15 @@
 # Wisora
-- [ ] Mobile storefront, departments, product, cart and supporting pages
-- [ ] Customer accounts and profile preferences
-- [ ] Database-backed CMS and administration
-- [ ] Paystack verification and private downloads (requires Paystack connection and real product files)
-- [ ] Responsive and functional checks
+- [x] Mobile storefront, departments, product, cart and supporting pages
+- [x] Customer accounts, profile editing, purchase history and My Library
+- [x] Database-backed CMS and administration
+- [x] Server-side Paystack initialization and verification structure
+- [x] Pending order and payment record creation
+- [x] Signed, idempotent Paystack webhook route
+- [x] Persistent guest cart and cart validation
+- [x] Private Supabase product files and expiring signed download links
+- [x] Authorization and download-access unit tests
+- [ ] Production verification with real Paystack credentials
+- [ ] Publish genuine product files and final business policies
+- [ ] Comprehensive desktop/tablet/mobile QA in a production-like deployment
+- [ ] Refund, discount and bundle workflows
+- [ ] Additional admin role and upload management workflows
