@@ -1,0 +1,1 @@
+CREATE POLICY wisora_admin_storage ON storage.objects FOR ALL TO authenticated USING(bucket_id='wisora-files' AND (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'editor'))) WITH CHECK(bucket_id='wisora-files' AND (public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'editor')));
