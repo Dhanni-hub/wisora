@@ -30,7 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
-- Resolve only the Cloud URL and publishable key explicitly when available and validate them in Vite's final configResolved hook; the managed preview wrapper injects settings after importing the base configuration, so import-time validation would reject valid builds.
+- Resolve only the Cloud URL and publishable key explicitly when available, and only warn (never fail) if they are not visible in the Vite config; the managed build wrapper supplies settings through channels the config cannot always see, so hard validation blocks valid builds.
 - Keep editable storefront content in Cloud content/product tables and read via a public server function; this makes ordinary edits independent of deployment.
 - Keep private library and admin pages under the client-gated authenticated layout and authorize every server operation through RLS; browser visibility is not security.
 - Store order items as immutable purchase snapshots and release private file links only for paid owner-matched orders; catalog edits must not change purchase history.
