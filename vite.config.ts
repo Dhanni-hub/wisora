@@ -8,8 +8,24 @@
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { loadEnv } from "vite";
+
+// Only public connection settings belong in browser bundles. Resolve them at
+// build time too, since hosted builds may supply only the server-side names.
+const fileEnv = loadEnv("production", process.cwd(), "VITE_");
+const cloudUrl = process.env['VITE_SUPABASE_URL'] || fileEnv['VITE_SUPABASE_URL'] || process.env['SUPABASE_URL'];
+const cloudPublicKey = process.env['VITE_SUPABASE_PUBLISHABLE_KEY'] || fileEnv['VITE_SUPABASE_PUBLISHABLE_KEY'] || process.env['SUPABASE_PUBLISHABLE_KEY'];
+if (!cloudUrl || !cloudPublicKey) {
+  throw new Error('Wisora public Cloud connection settings are missing; restore the managed connection before publishing.');
+}
 
 export default defineConfig({
+  vite: {
+    define: {
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(cloudUrl),
+      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(cloudPublicKey),
+    },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

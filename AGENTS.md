@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Application architecture
+- Resolve only the Cloud URL and publishable key explicitly in Vite configuration and fail builds when absent; this prevents publishing a browser bundle with missing connection settings without exposing private credentials.
 - Keep editable storefront content in Cloud content/product tables and read via a public server function; this makes ordinary edits independent of deployment.
 - Keep private library and admin pages under the client-gated authenticated layout and authorize every server operation through RLS; browser visibility is not security.
 - Store order items as immutable purchase snapshots and release private file links only for paid owner-matched orders; catalog edits must not change purchase history.
