@@ -22,6 +22,7 @@ export const Route=createFileRoute('/api/paystack/webhook')({
         if(payload.event!=='charge.success'||!payload.data?.reference)return new Response('Ignored',{status:200});
         const data=payload.data;
         if(data.status!=='success')return new Response('Ignored',{status:200});
+        if(typeof data.reference!=='string'||typeof data.id!=='number'||typeof data.amount!=='number'||typeof data.currency!=='string')return new Response('Incomplete payment details',{status:400});
 
         const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
         const eventId=String(data.id??data.reference);
@@ -35,14 +36,17 @@ export const Route=createFileRoute('/api/paystack/webhook')({
         const response=await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(data.reference)}`,{headers:{Authorization:`Bearer ${secret}`}});
         const verified=await response.json() as {status?:boolean;data?:{status?:string;reference?:string;amount?:number;currency?:string}};
         const transaction=verified.data;
-        if(!response.ok||!verified.status||transaction?.status!=='success'||transaction.reference!==data.reference||transaction.amount!==order.total||transaction.currency!==order.currency){
+        if(!response.ok||!verified.status||transaction?.status!=='success'||typeof transaction.reference!=='string'||typeof transaction.amount!=='number'||typeof transaction.currency!=='string'||transaction.reference!==data.reference||transaction.amount!==order.total||transaction.currency!==order.currency){
           await supabaseAdmin.from('orders').update({status:'failed',payment_status:'failed',failure_reason:'Webhook verification failed'}).eq('id',order.id);
           return new Response('Verification failed',{status:400});
         }
 
         const paidAt=new Date().toISOString();
-        if(order.status!=='paid') await supabaseAdmin.from('orders').update({status:'paid',payment_status:'paid',paid_at:paidAt,failure_reason:null,provider_transaction:String(data.id)}).eq('id',order.id);
-        await supabaseAdmin.from('payment_records').upsert({
+        if(order.status!=='paid'){
+          const orderUpdate=await supabaseAdmin.from('orders').update({status:'paid',payment_status:'paid',paid_at:paidAt,failure_reason:null,provider_transaction:String(data.id)}).eq('id',order.id);
+          if(orderUpdate.error)return new Response('Unable to activate verified purchase',{status:500});
+        }
+        const paymentUpdate=await supabaseAdmin.from('payment_records').upsert({
           order_id:order.id,
           provider:'paystack',
           reference:data.reference,
@@ -56,6 +60,7 @@ export const Route=createFileRoute('/api/paystack/webhook')({
           verified_at:paidAt,
           updated_at:paidAt,
         },{onConflict:'provider_event_id'});
+        if(paymentUpdate.error)return new Response('Unable to record verified payment',{status:500});
         return new Response('OK',{status:200});
       },
     },

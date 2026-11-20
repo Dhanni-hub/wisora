@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import { getStore } from './store.functions';
-export const storeQuery = queryOptions({queryKey:['store'],queryFn:()=>getStore(),staleTime:30_000});
+export const storeQuery = queryOptions({queryKey:['store'],queryFn:()=>getStore(),staleTime:0});
 export type StoreData=Awaited<ReturnType<typeof getStore>>;
 export type Product=StoreData['products'][number];
 export function contentOf(store:StoreData,key:string):Record<string,any> {

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import type { Database } from '@/integrations/supabase/types';
-import {canDownload} from './download-access';
+import {canDownload,hasPaidProductPurchase} from './download-access';
 import {matchesVerifiedPaystackTransaction} from './payment-integrity';
 
 export const getStore = createServerFn({ method: 'GET' }).handler(async () => {
@@ -16,9 +16,21 @@ export const getStore = createServerFn({ method: 'GET' }).handler(async () => {
     headers.set('apikey', key);
     return fetch(input, { ...init, headers });
   } } });
-  const [content, products] = await Promise.all([db.from('content').select('key,kind,data').eq('published', true), db.from('products').select('*').eq('published', true).order('created_at').limit(100)]);
+  const [content, products] = await Promise.all([db.from('content').select('key,kind,data').eq('published', true), db.from('products').select('*').eq('published', true).order('created_at',{ascending:false}).limit(100)]);
   if (content.error || products.error) throw new Error('Unable to load the store. Please try again.');
-  return { content: content.data, products: products.data };
+  let storeProducts=products.data;
+  const privateCoverPrefix='private-storage://product-covers/';
+  if(storeProducts.some(product=>product.cover_url.startsWith(privateCoverPrefix))){
+    const {supabaseAdmin}=await import('@/integrations/supabase/client.server');
+    storeProducts=await Promise.all(storeProducts.map(async product=>{
+      if(!product.cover_url.startsWith(privateCoverPrefix)) return product;
+      const path=product.cover_url.slice('private-storage://'.length);
+      const {data:cover,error:coverError}=await supabaseAdmin.storage.from('wisora-files').createSignedUrl(path,60*60*24*7);
+      if(coverError||!cover) throw new Error('Unable to load a product cover image.');
+      return {...product,cover_url:cover.signedUrl};
+    }));
+  }
+  return { content: content.data, products: storeProducts };
 });
 
 export const getAccount = createServerFn({ method:'GET' }).middleware([requireSupabaseAuth]).handler(async ({context}) => {
@@ -37,7 +49,17 @@ export const getAdmin = createServerFn({method:'GET'}).middleware([requireSupaba
   const {data:allowed} = await context.supabase.rpc('has_role',{_user_id:context.userId,_role:'admin'});
   if (!allowed) throw new Error('Administrator access is required.');
   const [content,products,orders,logs,files,profiles,roles,downloads] = await Promise.all([context.supabase.from('content').select('*'),context.supabase.from('products').select('*'),context.supabase.from('orders').select('*').order('created_at',{ascending:false}),context.supabase.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(50),context.supabase.from('product_files').select('*'),context.supabase.from('profiles').select('*'),context.supabase.from('user_roles').select('*'),context.supabase.from('downloads').select('*')]);
-  return {content:content.data??[],products:products.data??[],orders:orders.data??[],logs:logs.data??[],files:files.data??[],profiles:profiles.data??[],roles:roles.data??[],downloads:downloads.data??[]};
+  return {
+    content:content.data??[],
+    products:products.data??[],
+    orders:orders.data??[],
+    logs:logs.data??[],
+    files:files.data??[],
+    profiles:profiles.data??[],
+    roles:roles.data??[],
+    downloads:downloads.data??[],
+    paystackConfigured:Boolean(process.env['PAYSTACK_SECRET_KEY']&&process.env['PAYSTACK_CALLBACK_URL']),
+  };
 });
 
 export const saveContent = createServerFn({method:'POST'}).middleware([requireSupabaseAuth]).inputValidator((data)=>z.object({key:z.string().min(1),kind:z.string(),data:z.record(z.any()),published:z.boolean()}).parse(data)).handler(async ({data,context})=>{
@@ -73,6 +95,12 @@ export const initiateCheckout = createServerFn({method:'POST'}).middleware([requ
   if(!products || products.length!==uniqueIds.length) throw new Error('One or more cart items are unavailable.');
   const invalid=products.find(p=>!p.published || p.is_sample || p.price<=0);
   if(invalid) throw new Error('Only published, priced resources can be purchased.');
+
+  const {data:paidOrders,error:paidOrdersError}=await supabaseAdmin.from('orders').select('items').eq('user_id',context.userId).eq('status','paid');
+  if(paidOrdersError) throw new Error('Unable to verify your previous purchases.');
+  const purchases=(paidOrders??[]).map(order=>({status:'paid',items:order.items}));
+  const alreadyOwned=products.find(product=>hasPaidProductPurchase(purchases,product.id));
+  if(alreadyOwned) throw new Error(`You already purchased "${alreadyOwned.title}". Download it from My Library.`);
 
   const total=products.reduce((sum,p)=>sum+p.price,0);
   const reference=`WS-${crypto.randomUUID().replaceAll('-','').slice(0,24)}`;
@@ -130,6 +158,11 @@ export const verifyPayment = createServerFn({method:'POST'}).middleware([require
     await supabaseAdmin.from('payment_records').update({status:'failed',raw_data:verified,updated_at:new Date().toISOString()}).eq('reference',data.reference);
     return {status:'failed',orderId:order.id};
   }
+  if(typeof transaction.reference!=='string' || typeof transaction.amount!=='number' || typeof transaction.currency!=='string'){
+    await supabaseAdmin.from('orders').update({payment_status:'failed',failure_reason:'Paystack verification response was incomplete'}).eq('id',order.id);
+    await supabaseAdmin.from('payment_records').update({status:'failed',raw_data:verified,updated_at:new Date().toISOString()}).eq('reference',data.reference);
+    throw new Error('Paystack returned incomplete payment details.');
+  }
   if(!matchesVerifiedPaystackTransaction(order,{
     status:transaction.status,
     reference:transaction.reference,
@@ -141,14 +174,31 @@ export const verifyPayment = createServerFn({method:'POST'}).middleware([require
     throw new Error('The verified payment does not match this order.');
   }
 
+  const paidAt=new Date().toISOString();
+  const paymentResult=await supabaseAdmin.from('payment_records').upsert({
+    order_id:order.id,
+    provider:'paystack',
+    reference:data.reference,
+    provider_transaction:String(transaction.id),
+    status:'paid',
+    amount:transaction.amount,
+    currency:transaction.currency,
+    customer_email:order.email,
+    raw_data:verified,
+    verified_at:paidAt,
+    updated_at:paidAt,
+  },{onConflict:'reference'});
+  if(paymentResult.error) throw new Error('Payment was verified, but its payment record could not be saved.');
   if(order.status!=='paid'){
-    const paidAt=new Date().toISOString();
-    await supabaseAdmin.from('orders').update({status:'paid',payment_status:'paid',paid_at:paidAt,failure_reason:null,provider_transaction:String(transaction.id)}).eq('id',order.id);
+    const orderResult=await supabaseAdmin.from('orders').update({
+      status:'paid',
+      payment_status:'paid',
+      paid_at:paidAt,
+      failure_reason:null,
+      provider_transaction:String(transaction.id),
+    }).eq('id',order.id);
+    if(orderResult.error) throw new Error('Payment was verified, but purchase access could not be activated. Please retry verification.');
   }
-  await supabaseAdmin.from('payment_records').update({
-    status:'paid',provider_transaction:String(transaction.id),amount:transaction.amount,currency:transaction.currency,
-    verified_at:new Date().toISOString(),raw_data:verified,updated_at:new Date().toISOString(),
-  }).eq('reference',data.reference);
   return {status:'paid',orderId:order.id};
 });
 

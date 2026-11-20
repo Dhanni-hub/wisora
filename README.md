@@ -50,6 +50,14 @@ Create a private Storage bucket named `wisora-files`. Configure admin/editor acc
 
 The `payment_records` migration adds server-side payment state and stores provider event information for idempotent Paystack processing.
 
+## Admin CMS
+
+The authenticated Admin area edits site identity and theme settings, homepage content and sections, the four primary navigation labels, footer/social links, department copy and imagery, published content pages, and product details. Wisora Life includes editable filters for social intelligence, conversation, online networking, relationships, and professional communication. Product changes do not rewrite historical order snapshots. Content is stored in the existing `content` JSON records; no new schema migration is required for these CMS settings.
+
+Save a product before uploading its cover or attaching its files. Cover images are stored in the existing private `wisora-files` bucket and displayed using expiring signed URLs. The attachment uploader accepts multiple private files, including PDFs, up to 50 MB each. Logos, favicons, and social-sharing images use a site-relative path or a public HTTPS URL. Discounts, bundles, refunds, and additional admin-role management are not implemented.
+
+The storefront refreshes its shared content cache after admin saves and listens for Supabase Realtime changes. Enable Realtime for the `content`, `products`, and `orders` tables in Supabase so other open browsers update immediately; navigation and window focus also refetch current store data.
+
 ## Paystack setup
 
 1. Create a Paystack account and obtain test keys.
