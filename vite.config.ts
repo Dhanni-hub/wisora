@@ -15,16 +15,27 @@ import { loadEnv } from "vite";
 const fileEnv = loadEnv("production", process.cwd(), "VITE_");
 const cloudUrl = process.env['VITE_SUPABASE_URL'] || fileEnv['VITE_SUPABASE_URL'] || process.env['SUPABASE_URL'];
 const cloudPublicKey = process.env['VITE_SUPABASE_PUBLISHABLE_KEY'] || fileEnv['VITE_SUPABASE_PUBLISHABLE_KEY'] || process.env['SUPABASE_PUBLISHABLE_KEY'];
-if (!cloudUrl || !cloudPublicKey) {
-  throw new Error('Wisora public Cloud connection settings are missing; restore the managed connection before publishing.');
-}
 
 export default defineConfig({
   vite: {
     define: {
-      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(cloudUrl),
-      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(cloudPublicKey),
+      ...(cloudUrl ? { 'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(cloudUrl) } : {}),
+      ...(cloudPublicKey ? { 'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(cloudPublicKey) } : {}),
     },
+    plugins: [{
+      name: 'wisora-public-cloud-settings',
+      apply: 'build',
+      // The managed preview wrapper injects settings after importing this file.
+      // Validate the final merged configuration, not the importing process.
+      configResolved(config) {
+        for (const key of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY']) {
+          const value = config.define?.[`import.meta.env.${key}`] ?? config.env[key];
+          if (!value || value === 'undefined' || value === '""') {
+            throw new Error(`Wisora public Cloud setting ${key} is missing from the resolved build configuration.`);
+          }
+        }
+      },
+    }],
   },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
